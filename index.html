@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aurelia IMAX 3D — Into the Spider-Verse Seat Booking</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">◆</span>
+        <div>
+          <h1>Aurelia Cinema 3D</h1>
+          <p class="brand-sub">Grand Curved IMAX · Hall 01 · Interactive 3D Mode</p>
+        </div>
+      </div>
+
+      <nav class="showtime-strip" aria-label="Now showing movies">
+        <button type="button" class="movie-chip is-active" data-movie="spiderverse">
+          <span class="chip-title">Into the Spider-Verse</span>
+          <span class="chip-meta">19:30 · IMAX 3D</span>
+        </button>
+        <button type="button" class="movie-chip" data-movie="across">
+          <span class="chip-title">Across the Spider-Verse</span>
+          <span class="chip-meta">21:45 · Dolby Atmos</span>
+        </button>
+        <button type="button" class="movie-chip" data-movie="beyond">
+          <span class="chip-title">Beyond the Spider-Verse</span>
+          <span class="chip-meta">23:15 · Laser 4K</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-ghost" id="btn-hall-ref">
+          Hall Reference
+        </button>
+      </div>
+    </header>
+
+    <main class="stage-area">
+      <div class="viewport-wrap" id="viewport-wrap">
+        <canvas id="cinema-canvas" aria-label="Interactive 3D cinema hall seating map. Use pointer to hover and select seats, drag to orbit, or use the elevation controls."></canvas>
+
+        <!-- Left Camera & Elevation Rail (Top to Bottom of Theater) -->
+        <section class="camera-rail" aria-label="3D Camera Elevation and Views">
+          <div class="rail-header">
+            <span class="rail-label">Hall Elevation</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="auto-hover-cam" checked>
+              <span>Hover Cam</span>
+            </label>
+          </div>
+
+          <div class="elevation-slider-wrap">
+            <span class="elev-tag">Top VIP</span>
+            <input
+              type="range"
+              id="elevation-slider"
+              class="elevation-slider"
+              min="0"
+              max="100"
+              value="68"
+              aria-label="Sweep camera from bottom front row to top balcony"
+            >
+            <span class="elev-tag">Screen Front</span>
+          </div>
+
+          <div class="preset-buttons" role="group" aria-label="Camera presets">
+            <button type="button" class="preset-btn is-active" data-preset="overview">Full Hall</button>
+            <button type="button" class="preset-btn" data-preset="top-vip">Top Balcony</button>
+            <button type="button" class="preset-btn" data-preset="mid-sweet">Sweet Spot</button>
+            <button type="button" class="preset-btn" data-preset="front-row">Front Row</button>
+            <button type="button" class="preset-btn" data-preset="side-profile">Tier Profile</button>
+            <button type="button" class="preset-btn" id="btn-seat-pov" data-preset="seat-pov" disabled>Seat POV</button>
+          </div>
+        </section>
+
+        <!-- Top-Center Legend -->
+        <div class="hud-top-bar">
+          <div class="legend-pills" aria-label="Seat status and floor section legend">
+            <span class="legend-item"><i class="dot dot-avail"></i>Available (Black · White Border)</span>
+            <span class="legend-item"><i class="dot dot-selected"></i>Selected (Golden Glow)</span>
+            <span class="legend-item"><i class="dot dot-occupied"></i>Booked</span>
+            <span class="legend-sep" aria-hidden="true">|</span>
+            <span class="legend-item"><i class="dot dot-zone-front"></i>Front Grey</span>
+            <span class="legend-item"><i class="dot dot-zone-classic"></i>Ash Grey</span>
+            <span class="legend-item"><i class="dot dot-zone-premium"></i>Graphite</span>
+            <span class="legend-item"><i class="dot dot-zone-vip"></i>Obsidian VIP</span>
+          </div>
+        </div>
+
+        <!-- Bottom-Left Live Hover Inspector -->
+        <aside class="seat-inspector" id="seat-inspector" aria-live="polite">
+          <div class="inspector-badge" id="insp-tier-badge">Hover any seat in 3D</div>
+          <div class="inspector-main">
+            <div>
+              <h2 class="insp-seat-title" id="insp-seat-title">Explore Top to Bottom</h2>
+              <p class="insp-comfort" id="insp-comfort">Hover seats to preview camera angles, legroom, and screen sightlines. Click any seat to turn it golden.</p>
+            </div>
+            <div class="insp-price-col">
+              <span class="insp-price" id="insp-price">—</span>
+              <span class="insp-sightline" id="insp-sightline"></span>
+            </div>
+          </div>
+          <div class="inspector-metrics" id="insp-metrics" hidden>
+            <span class="metric-pill" id="insp-dist"></span>
+            <span class="metric-pill" id="insp-angle"></span>
+            <span class="metric-pill" id="insp-type"></span>
+          </div>
+          <p class="inspector-hint">
+            Drag to orbit · Scroll to zoom · Click seat for Golden Glow · Double-click or <kbd>V</kbd> for Seat POV
+          </p>
+        </aside>
+      </div>
+
+      <!-- Right Booking Cart & Tier Explorer -->
+      <aside class="booking-panel" aria-label="Seat selection and booking summary">
+        <div class="panel-section">
+          <div class="panel-head-row">
+            <h2>Hall Sections</h2>
+            <span class="hall-capacity" id="avail-count">127 / 158 free</span>
+          </div>
+          <div class="tier-cards" role="group" aria-label="Jump to seat section">
+            <button type="button" class="tier-card" data-tier="vip">
+              <span class="tier-dot dot-zone-vip"></span>
+              <span class="tier-info">
+                <strong>VIP Sovereign Recliner</strong>
+                <small>Rows J–K · Obsidian Deck · 145° Footrest & Table</small>
+              </span>
+              <span class="tier-cost">$28</span>
+            </button>
+            <button type="button" class="tier-card" data-tier="premium">
+              <span class="tier-dot dot-zone-premium"></span>
+              <span class="tier-info">
+                <strong>Atmos Premium</strong>
+                <small>Rows G–I · Graphite Zone · Acoustic Wings</small>
+              </span>
+              <span class="tier-cost">$21</span>
+            </button>
+            <button type="button" class="tier-card" data-tier="classic">
+              <span class="tier-dot dot-zone-classic"></span>
+              <span class="tier-info">
+                <strong>Classic Plush</strong>
+                <small>Rows C–F · Ash Grey Zone · Balanced View</small>
+              </span>
+              <span class="tier-cost">$15</span>
+            </button>
+            <button type="button" class="tier-card" data-tier="front">
+              <span class="tier-dot dot-zone-front"></span>
+              <span class="tier-info">
+                <strong>Front Screen Lounge</strong>
+                <small>Rows A–B · Slate Grey Zone · Deep Tilt & Ottoman</small>
+              </span>
+              <span class="tier-cost">$11</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section panel-selected">
+          <div class="panel-head-row">
+            <h2>Your Selected Seats</h2>
+            <button type="button" class="btn-link" id="btn-clear-seats" hidden>Clear all</button>
+          </div>
+
+          <div class="selected-empty" id="selected-empty">
+            <p>No seats chosen yet.</p>
+            <small>Hover any black seat across the grey-to-black gradient tiers, then click to highlight it in gold.</small>
+          </div>
+
+          <ul class="selected-list" id="selected-list"></ul>
+        </div>
+
+        <div class="panel-footer">
+          <dl class="price-breakdown">
+            <div class="price-row">
+              <dt>Tickets (<span id="ticket-count">0</span>)</dt>
+              <dd id="subtotal-val">$0.00</dd>
+            </div>
+            <div class="price-row">
+              <dt>3D & Booking Fee</dt>
+              <dd id="fee-val">$0.00</dd>
+            </div>
+            <div class="price-row total-row">
+              <dt>Total</dt>
+              <dd id="total-val">$0.00</dd>
+            </div>
+          </dl>
+
+          <button type="button" class="btn btn-primary btn-book" id="btn-checkout" disabled>
+            Confirm 3D Seat Booking
+          </button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Native Modal Dialog: Booking Checkout & Confirmation -->
+  <dialog id="booking-dialog" closedby="any" aria-labelledby="booking-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="booking-dialog-title">Confirm Your Cinema Tickets</h1>
+        <form method="dialog">
+          <button type="submit" class="btn-icon" aria-label="Close dialog">✕</button>
+        </form>
+      </div>
+
+      <form id="checkout-form" class="checkout-form">
+        <div class="dialog-summary" id="dialog-seat-summary"></div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="guest-name">Full Name</label>
+            <input type="text" id="guest-name" name="name" autocomplete="name" required placeholder="Miles Morales" autofocus>
+          </div>
+          <div class="field">
+            <label for="guest-email">Email for E-Ticket</label>
+            <input type="email" id="guest-email" name="email" autocomplete="email" inputmode="email" required placeholder="miles@brooklyn.com">
+          </div>
+        </div>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-checkout">Back to 3D Hall</button>
+          <button type="submit" class="btn btn-primary" id="btn-complete-booking">Complete Reservation</button>
+        </div>
+      </form>
+
+      <div id="booking-confirmed" class="booking-confirmed" hidden>
+        <div class="confirmed-badge">✓ Reservation Confirmed</div>
+        <p class="confirmed-sub" id="confirmed-details"></p>
+        <div class="ticket-pass" id="ticket-pass"></div>
+        <form method="dialog" class="dialog-actions">
+          <button type="submit" class="btn btn-primary">Return to 3D Hall</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Cinema Hall Reference Visual -->
+  <dialog id="hall-ref-dialog" closedby="any" aria-labelledby="hall-ref-title">
+    <div class="dialog-inner dialog-wide">
+      <div class="dialog-header">
+        <h1 id="hall-ref-title">Auditorium Architectural Reference</h1>
+        <form method="dialog">
+          <button type="submit" class="btn-icon" aria-label="Close reference dialog">✕</button>
+        </form>
+      </div>
+      <figure class="ref-figure">
+        <img src="/assets/cinema-hall-ref.jpg" alt="Architectural concept of the tiered luxury IMAX cinema hall looking from top VIP balcony toward the curved screen" width="1280" height="720">
+        <figcaption>
+          Concept inspiration for Hall 01: Raked stadium geometry spanning Front Lounge rows closest to the curved IMAX screen up to Classic Plush, Atmos Premium, and VIP Sovereign Recliner pods at the top deck.
+        </figcaption>
+      </figure>
+    </div>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
