@@ -194,6 +194,13 @@
     color: var(--text-secondary);
   }
 
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
   .btn {
     display: inline-flex;
     align-items: center;
@@ -204,6 +211,7 @@
     border: 1px solid transparent;
     font-weight: 600;
     font-size: 0.85rem;
+    text-decoration: none;
     cursor: pointer;
     transition: background-color 0.2s var(--ease-smooth), border-color 0.2s var(--ease-smooth), opacity 0.2s var(--ease-smooth);
     @media (prefers-reduced-motion: no-preference) {
