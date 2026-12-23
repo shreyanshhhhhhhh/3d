@@ -1,6 +1,11 @@
 import { MOVIES, generateSeats } from './hallConfig.js';
 import { createTheaterScene } from './theaterScene.js';
 
+// Feature-detected progressive enhancement for Popover API in older browsers
+if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
+  import('https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js');
+}
+
 // --- State ---
 let currentMovieId = 'spiderverse';
 let seats = generateSeats(currentMovieId);
@@ -9,7 +14,13 @@ let hoveredSeat = null;
 
 // --- DOM References ---
 const canvas = document.getElementById('cinema-canvas');
-const movieChips = document.querySelectorAll('.movie-chip');
+const movieMenu = document.getElementById('movie-menu');
+const cameraMenu = document.getElementById('camera-menu');
+const moreMenu = document.getElementById('more-menu');
+const movieItems = movieMenu.querySelectorAll('[data-movie]');
+const activeMovieLabel = document.getElementById('active-movie-label');
+const activePresetLabel = document.getElementById('active-preset-label');
+
 const presetButtons = document.querySelectorAll('.preset-btn');
 const btnSeatPov = document.getElementById('btn-seat-pov');
 const elevSlider = document.getElementById('elevation-slider');
@@ -47,7 +58,6 @@ const ticketPassEl = document.getElementById('ticket-pass');
 const hallRefDialog = document.getElementById('hall-ref-dialog');
 const btnHallRef = document.getElementById('btn-hall-ref');
 
-// Progressive enhancement light-dismiss fallback for <dialog closedby="any">
 if (!('closedBy' in HTMLDialogElement.prototype)) {
   const outside = (e, dialog) => {
     const r = dialog.getBoundingClientRect();
@@ -84,11 +94,11 @@ const theater = createTheaterScene(canvas, {
     syncAllUI();
   },
   onEnterPOV(seat) {
-    setActivePreset('seat-pov');
+    setActivePreset('seat-pov', 'Seat POV');
     updateInspector(seat);
   },
   onExitPOV() {
-    setActivePreset(null);
+    setActivePreset(null, 'Custom Orbit');
   },
 });
 
@@ -113,14 +123,12 @@ function updateAvailabilityCounter() {
 
 function updateInspector(seat) {
   if (!seat) {
-    inspBadge.textContent = 'Hover any seat in 3D';
+    inspBadge.textContent = '3D Mode Ready';
     inspBadge.style.background = 'rgba(255, 255, 255, 0.1)';
     inspBadge.style.color = '#f8fafc';
-    inspTitle.textContent = 'Explore Top to Bottom';
-    inspComfort.textContent =
-      'Hover seats to preview camera angles, legroom, and screen sightlines. Click any seat to turn it golden.';
-    inspPrice.textContent = '—';
-    inspSightline.textContent = '';
+    inspTitle.textContent = 'Hover seats top-to-bottom · Click for Golden Glow';
+    inspComfort.hidden = true;
+    inspPrice.textContent = '';
     inspMetrics.hidden = true;
     return;
   }
@@ -129,7 +137,7 @@ function updateInspector(seat) {
   const isSelected = selectedIds.has(seat.id);
 
   inspBadge.textContent = seat.occupied
-    ? `${tier.shortName} · Already Booked`
+    ? `${tier.shortName} · Booked`
     : isSelected
       ? `${tier.shortName} · Selected (Golden)`
       : tier.name;
@@ -147,15 +155,15 @@ function updateInspector(seat) {
       : '#f8fafc';
 
   inspTitle.textContent = `Row ${seat.row} · Seat ${seat.number}`;
+  inspComfort.hidden = false;
   inspComfort.textContent = tier.comfort;
   inspPrice.textContent = seat.occupied ? 'Booked' : `$${tier.price}`;
-  inspSightline.textContent = `${seat.sightlineScore}% Sightline`;
 
   inspMetrics.hidden = false;
-  inspDist.textContent = `${seat.distFeet} ft to screen`;
-  const angleLabel =
-    seat.pitchDeg > 8 ? `↑ ${seat.pitchDeg}° Upward` : seat.pitchDeg < 0 ? `↓ ${Math.abs(seat.pitchDeg)}° Elevated` : `${seat.pitchDeg}° Eye-Level`;
-  inspAngle.textContent = angleLabel;
+  inspDist.textContent = `${seat.distFeet} ft`;
+  inspAngle.textContent =
+    seat.pitchDeg > 8 ? `↑ ${seat.pitchDeg}°` : seat.pitchDeg < 0 ? `↓ ${Math.abs(seat.pitchDeg)}°` : `${seat.pitchDeg}°`;
+  inspSightline.textContent = `${seat.sightlineScore}% Sightline`;
   inspType.textContent = tier.features;
 }
 
@@ -194,7 +202,7 @@ function renderBookingPanel() {
     povBtn.setAttribute('aria-label', `Preview 3D view from Row ${s.row} Seat ${s.number}`);
     povBtn.addEventListener('click', () => {
       theater.enterSeatPOV(s);
-      setActivePreset('seat-pov');
+      setActivePreset('seat-pov', 'Seat POV');
       updateInspector(s);
     });
 
@@ -221,21 +229,31 @@ function renderBookingPanel() {
   totalEl.textContent = `$${total.toFixed(2)}`;
 }
 
-function setActivePreset(presetName) {
+function setActivePreset(presetName, labelText) {
   for (const btn of presetButtons) {
     btn.classList.toggle('is-active', btn.dataset.preset === presetName);
   }
+  if (labelText && activePresetLabel) {
+    activePresetLabel.textContent = labelText;
+  }
 }
 
-// --- Event Wiring ---
-movieChips.forEach((chip) => {
-  chip.addEventListener('click', () => {
-    const nextMovie = chip.dataset.movie;
-    if (!nextMovie || nextMovie === currentMovieId) return;
+// --- Dropdown & Event Wiring ---
+movieItems.forEach((item) => {
+  item.addEventListener('click', () => {
+    const nextMovie = item.dataset.movie;
+    if (!nextMovie) return;
+    movieMenu.hidePopover?.();
+    if (nextMovie === currentMovieId) return;
+
     currentMovieId = nextMovie;
-    for (const c of movieChips) {
-      c.classList.toggle('is-active', c.dataset.movie === nextMovie);
+    for (const m of movieItems) {
+      m.classList.toggle('is-active', m.dataset.movie === nextMovie);
     }
+    const movie = MOVIES[nextMovie];
+    const shortTitle = movie.title.replace('Spider-Man: ', '');
+    activeMovieLabel.textContent = `${shortTitle} · ${movie.time}`;
+
     selectedIds.clear();
     hoveredSeat = null;
     seats = generateSeats(currentMovieId);
@@ -249,22 +267,25 @@ movieChips.forEach((chip) => {
 presetButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     const preset = btn.dataset.preset;
+    const label = btn.textContent.trim();
+    cameraMenu.hidePopover?.();
+
     if (preset === 'seat-pov') {
       const targetSeat = hoveredSeat || getSelectedSeatObjects().at(-1);
       if (targetSeat) {
         theater.enterSeatPOV(targetSeat);
-        setActivePreset('seat-pov');
+        setActivePreset('seat-pov', 'Seat POV');
       }
       return;
     }
-    setActivePreset(preset);
+    setActivePreset(preset, label);
     theater.applyPreset(preset, getSelectedSeatObjects());
   });
 });
 
 elevSlider.addEventListener('input', () => {
   const ratio = Number(elevSlider.value) / 100;
-  setActivePreset(null);
+  setActivePreset(null, 'Elevation Sweep');
   theater.setElevationRatio(ratio);
 });
 
@@ -275,7 +296,7 @@ autoHoverToggle.addEventListener('change', () => {
 tierCards.forEach((card) => {
   card.addEventListener('click', () => {
     const tierId = card.dataset.tier;
-    setActivePreset(null);
+    setActivePreset(null, card.querySelector('strong')?.textContent || 'Section View');
     theater.focusTier(tierId);
   });
 });
@@ -285,22 +306,20 @@ btnClearSeats.addEventListener('click', () => {
   syncAllUI();
 });
 
-// Keyboard shortcut: V for Seat POV, Escape to exit Seat POV
 window.addEventListener('keydown', (ev) => {
   if (bookingDialog.open || hallRefDialog.open) return;
   if (ev.key === 'v' || ev.key === 'V') {
     const target = hoveredSeat || getSelectedSeatObjects().at(-1);
     if (target) {
       theater.enterSeatPOV(target);
-      setActivePreset('seat-pov');
+      setActivePreset('seat-pov', 'Seat POV');
     }
   } else if (ev.key === 'Escape') {
-    setActivePreset('overview');
+    setActivePreset('overview', 'Full Hall');
     theater.applyPreset('overview');
   }
 });
 
-// Checkout Modal Flow
 btnCheckout.addEventListener('click', () => {
   const chosen = getSelectedSeatObjects();
   if (chosen.length === 0) return;
@@ -337,7 +356,6 @@ checkoutForm.addEventListener('submit', (ev) => {
   const movie = MOVIES[currentMovieId];
   const code = `AUR-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 
-  // Lock seats in the 3D hall
   for (const s of chosen) {
     s.occupied = true;
   }
@@ -359,5 +377,6 @@ checkoutForm.addEventListener('submit', (ev) => {
 });
 
 btnHallRef.addEventListener('click', () => {
+  moreMenu.hidePopover?.();
   hallRefDialog.showModal();
 });
